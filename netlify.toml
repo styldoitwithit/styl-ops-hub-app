@@ -7,6 +7,9 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # These four are PUBLIC values (they appear in auth.js / console.js on purpose), so Netlify's
+  # secret scanner must not block the deploy for them. The real secrets are never in the files.
+  SECRETS_SCAN_OMIT_KEYS = "SUPABASE_URL,SUPABASE_ANON_KEY,VAPID_PUBLIC_KEY,VAPID_SUBJECT"
 
 [functions]
   node_bundler = "esbuild"
