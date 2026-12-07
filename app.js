@@ -538,9 +538,10 @@ function buildSeed() {
 }
 async function ensureSeed() {
   if (!DB.has('meta:v3')) {
-    // first run with the real STYL team: clear any older demo store, then seed sample work assigned to real names
-    await Promise.all([...DB.keys()].map(k => remove(k)));
-    await putMany(fullSeed());
+    // first run with the real STYL team: clear any older demo store, then seed sample work assigned to real names.
+    // Team members that already exist (e.g. the first admin set up in SQL, with their Employee ID) are kept.
+    await Promise.all([...DB.keys()].filter(k => !k.startsWith('member:')).map(k => remove(k)));
+    await putMany(fullSeed().filter(r => !r.key.startsWith('member:') || !DB.has(r.key)));
   }
   refreshTeam();
   if (me && USER[me.id]) me = USER[me.id];
