@@ -44,7 +44,7 @@ function runAction(name, arg, el) { const fn = ACTIONS[name]; if (fn) fn(arg, el
 
 function openRef(ref) {
   if (!ref || !ref.type) return;
-  const open = { deal: openDeal, task: openTask, client: openClient, okr: openOkr, leave: openLeave, member: openMember }[ref.type];
+  const open = { deal: openDeal, task: openTask, client: openClient, okr: openOkr, leave: openLeave, member: openMember, meet: openMeeting }[ref.type];
   const exists = ref.type === 'member' ? USER[ref.id] : DB.get(ref.type + ':' + ref.id);
   if (!open || !exists) return toast('That item no longer exists', { tone: 'orange' });
   open(ref.id);
@@ -494,7 +494,7 @@ function openLeave(id) {
     onMount: (w, close) => {
       const save = (patch, verb, tone) => {
         const nl = { ...l, ...patch, updatedAt: Date.now(), updatedBy: me.id };
-        put('leave:' + l.id, nl);
+        calSync('leave', l.id, put('leave:' + l.id, nl));
         logAct(`${verb} ${firstName(l.user) === firstName(me.id) && mine ? 'their' : firstName(l.user) + "'s"} ${t.label.toLowerCase()} (${leaveDates(l)})`, 'leave', { type: 'leave', id: l.id });
         toast(`Leave ${patch.status || 'updated'}`, { tone, body: `${uname(l.user)} · ${leaveDates(l)}` });
         close(); renderAll(true);
@@ -854,7 +854,7 @@ ACTIONS.quickApprove = arg => {
   if (type === 'task') { const t = DB.get('task:' + id); if (t && can.approve(t)) saveTaskStatus(t, 'done', { approvedBy: me.id, approvedAt: Date.now() }); return; }
   const l = DB.get('leave:' + id);
   if (!l || !can.approveLeave(l)) return;
-  put('leave:' + id, { ...l, status: 'approved', decidedBy: me.id, decidedAt: Date.now(), updatedAt: Date.now(), updatedBy: me.id });
+  calSync('leave', id, put('leave:' + id, { ...l, status: 'approved', decidedBy: me.id, decidedAt: Date.now(), updatedAt: Date.now(), updatedBy: me.id }));
   logAct(`approved ${firstName(l.user)}'s ${(LTYPE[l.type] || LTYPE.casual).label.toLowerCase()} (${leaveDates(l)})`, 'leave', { type: 'leave', id });
   toast('Leave approved', { tone: 'green', body: `${uname(l.user)} · ${leaveDates(l)}` });
   renderAll(true);

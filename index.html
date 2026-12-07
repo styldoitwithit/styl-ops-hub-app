@@ -154,6 +154,7 @@
       <button class="nav-item" data-view="tasks"><span data-ic="check"></span>Tasks<span class="count" id="cntTasks"></span></button>
       <button class="nav-item" data-view="okrs"><span data-ic="target"></span>OKRs</button>
       <button class="nav-item" data-view="leave"><span data-ic="calendar"></span>Leave<span class="count" id="cntLeave"></span></button>
+      <button class="nav-item" data-view="meetings"><span data-ic="clock"></span>Meetings</button>
       <div class="nav-label">Team</div>
       <button class="nav-item" data-view="messages"><span data-ic="chat"></span>Messages<span class="count" id="cntMsgs"></span></button>
       <button class="nav-item" data-view="team"><span data-ic="users"></span>Team</button>
@@ -293,6 +294,16 @@
         <div id="leaveBody"></div>
       </section>
 
+      <!-- MEETINGS -->
+      <section class="view" id="view-meetings">
+        <div class="toolbar">
+          <div class="seg" id="meetTab"><button data-t="upcoming" class="on">Upcoming</button><button data-t="past">Past &amp; cancelled</button></div>
+          <span style="flex:1"></span>
+          <button class="btn btn-primary btn-sm" data-action="newMeeting"><span data-ic="plus" class="sm"></span>Schedule meeting</button>
+        </div>
+        <div id="meetBody"></div>
+      </section>
+
       <!-- MESSAGES -->
       <section class="view" id="view-messages">
         <div class="card chat">
@@ -335,6 +346,7 @@
             <div class="set-row"><div><b>Dark mode</b><p>Switch between dark and light themes.</p></div><button class="switch" id="setTheme" aria-label="Dark mode"></button></div>
             <div class="set-row"><div><b>Phone / desktop notifications</b><p>Get notified about tasks assigned to you, @mentions, announcements and new sign-ins to your account — even when the app is closed. On iPhone, add the app to your Home Screen first.</p></div><button class="switch" id="setNotify" aria-label="Notifications"></button></div>
             <div class="set-row" id="setTestRow"><div><b>Test notification</b><p>Send a test notification to this device.</p></div><button class="btn btn-ghost btn-sm" id="setTestPush">Send test</button></div>
+            <div class="set-row hidden" id="setCalRow"><div><b>Google Calendar</b><p id="setCalState">Checking…</p></div><button class="btn btn-ghost btn-sm" id="setCalSync">Sync upcoming</button></div>
             <div class="set-row"><div><b>In-app sounds</b><p>Play a soft chime for new messages.</p></div><button class="switch" id="setSound" aria-label="Sounds"></button></div>
           </div>
           <div class="card">
@@ -369,5 +381,6 @@
 <script src="/auth.js"></script>
 <script src="/app.js"></script>
 <script src="/features.js"></script>
+<script src="/meetings.js"></script>
 </body>
 </html>

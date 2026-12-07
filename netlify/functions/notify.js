@@ -65,7 +65,7 @@ exports.handler = L.handler(async ({ headers, body, ip, ua }) => {
     const me = await L.memberById(acct.member_id);
     if (!L.memberActive(me)) throw new L.HttpError(403, "Not allowed.");
     const kind = String(body.kind || "");
-    if (!["task", "mention", "announcement", "leave", "approval"].includes(kind)) throw new L.HttpError(400, "Unknown notification.");
+    if (!["task", "mention", "announcement", "leave", "approval", "meeting"].includes(kind)) throw new L.HttpError(400, "Unknown notification.");
     let to = Array.isArray(body.to) ? body.to.map(String).filter((id) => L.RX.memberId.test(id) && id !== acct.member_id) : [];
     if (kind === "announcement") {
       if (me.role !== "admin" && me.role !== "manager") throw new L.HttpError(403, "Not allowed.");

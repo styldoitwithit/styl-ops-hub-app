@@ -1,8 +1,8 @@
 /* STYL OPS HUB service worker — offline shell, phone notifications (Web Push) and notification clicks.
    Same-origin files: network-first (team always gets the latest deploy), cache fallback offline.
    Google Fonts: cache-first. Supabase and /api: never cached. */
-const CACHE = 'styl-ops-v6';
-const SHELL = ['/', '/index.html', '/styles.css', '/auth.js', '/app.js', '/features.js', '/vendor/supabase-2.49.4.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/assets/styl-logo.png', '/assets/styl-mark.png', '/assets/styl-word.png'];
+const CACHE = 'styl-ops-v7';
+const SHELL = ['/', '/index.html', '/styles.css', '/auth.js', '/app.js', '/features.js', '/meetings.js', '/vendor/supabase-2.49.4.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/assets/styl-logo.png', '/assets/styl-mark.png', '/assets/styl-word.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

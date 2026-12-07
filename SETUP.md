@@ -104,6 +104,51 @@ Amazon SES, Google Workspace SMTP …) so employees receive confirmation and res
 
 ---
 
+## 8. Google Calendar (meetings, approved leave, follow-up calls) — 20 min
+
+The app writes to **one shared Google Calendar** called "STYL OPS HUB". Admins add it to their own
+Google Calendar and get Google's normal reminders. Until steps A–D are done the app works as usual
+and simply skips the calendar.
+
+**What goes on it**
+- 🤝 Meetings from the **Meetings** screen (removed when cancelled)
+- 🌴 Leave, once **approved** (removed if cancelled). The reason is *not* copied.
+- 📞 Sales follow-up calls for open deals: 15-minute event if a time is set, otherwise all-day
+
+**A. Create the calendar** (the Google account that should own it, e.g. the company Gmail)
+1. calendar.google.com → left side **Other calendars → + → Create new calendar**.
+2. Name: `STYL OPS HUB`, time zone **India Standard Time** → **Create calendar**.
+3. Open its **Settings** → **Integrate calendar** → copy the **Calendar ID** (ends in `@group.calendar.google.com`).
+
+**B. Create a service account** (Google's "robot" login for the app)
+1. console.cloud.google.com → create a project, e.g. `styl-ops-hub`.
+2. **APIs & Services → Library** → search **Google Calendar API** → **Enable**.
+3. **IAM & Admin → Service accounts → Create service account** → name `styl-calendar` → **Done** (no roles needed).
+4. Open it → **Keys → Add key → Create new key → JSON** → a file downloads. Keep it private; never put it in the code folder or GitHub.
+5. Copy the service account's email (`styl-calendar@…iam.gserviceaccount.com`).
+
+**C. Let the robot write to the calendar**
+Calendar **Settings → Share with specific people → + Add people** → paste the service account email →
+permission **Make changes to events** → **Send**.
+
+**D. Add three Netlify environment variables** (Site configuration → Environment variables), then redeploy:
+
+| Key | Value | Secret? |
+|---|---|---|
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | the service account email | no |
+| `GOOGLE_CALENDAR_ID` | the Calendar ID from A.3 | no |
+| `GOOGLE_SERVICE_ACCOUNT_KEY` | the `private_key` value from the JSON file — everything from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----\n`, exactly as it appears (the `\n`s are fine) | **yes** — tick "Contains secret values" |
+
+Then in the app: **Settings → Google Calendar** should say **Connected**. Tap **Sync upcoming** once to
+send everything already scheduled.
+
+**E. Each admin: add the calendar and turn on reminders**
+1. The calendar owner shares it with each admin's Gmail (**See all event details**, or **Make changes** if they should edit in Google).
+2. The admin accepts the email → in Google Calendar, the calendar's **Settings → Event notifications** → e.g. *Notification 10 minutes before*. Also tick **Other notifications → New events** to get an email when something is added.
+3. On phones: install the Google Calendar app, signed in with that Gmail, and make sure the calendar is ticked.
+
+---
+
 ## How it works
 
 | Feature | Where |

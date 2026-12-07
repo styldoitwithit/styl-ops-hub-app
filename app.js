@@ -862,6 +862,7 @@ const VIEW_META = {
   tasks: ['Tasks', () => 'Assign, track and approve work'],
   okrs: ['OKRs', () => 'Objectives, key results and check-ins'],
   leave: ['Leave', () => 'Requests, approvals, balances and the team calendar'],
+  meetings: ['Meetings', () => 'Client and team meetings — synced to Google Calendar'],
   messages: ['Messages', () => 'Team chat — #general, #sales, #delivery'],
   team: ['Team', () => 'Members, profiles, presence and the sign-in log'],
   settings: ['Settings', () => 'Account, preferences and app install'],
@@ -937,6 +938,7 @@ function renderAll(force) {
     case 'tasks': renderTasks(); break;
     case 'okrs': renderOkrs(); break;
     case 'leave': renderLeave(); break;
+    case 'meetings': renderMeetings(); break;
     case 'messages': renderChat(force); break;
     case 'team': renderTeam(); break;
     case 'settings': renderSettings(); break;
@@ -1140,7 +1142,7 @@ function moveDeal(id, stage) {
   const nd = { ...d, stage, updatedAt: Date.now(), updatedBy: me.id };
   if (stage === 'won') nd.wonAt = Date.now();
   if (stage === 'lost') nd.lostAt = Date.now();
-  put('deal:' + id, nd);
+  calSync('deal', id, put('deal:' + id, nd));
   logAct(`moved "${d.company}" to ${STAGE[stage].label}${stage === 'won' ? ' — ' + inrShort(d.value) : ''}`, 'deal', { type: 'deal', id });
   toast(`${d.company} → ${STAGE[stage].label}`, { tone: stage === 'won' ? 'green' : stage === 'lost' ? 'red' : 'accent' });
   renderAll(true);
@@ -1303,6 +1305,7 @@ function sendMessage(text, channel) {
 
 /* ---------- Settings ---------- */
 function renderSettings() {
+  if (typeof renderCalendarSetting === 'function') renderCalendarSetting();
   renderAccess();
   $('#setName').textContent = `${me.name} — ${me.title}`;
   $('#setRole').innerHTML = roleBadge(me);
@@ -1431,7 +1434,7 @@ function openDeal(id) {
       ${field('Contact person', `<input class="input" name="contact" value="${esc(v.contact || '')}" ${dis}>`)}
       ${field('Phone', `<input class="input" name="phone" type="tel" value="${esc(v.phone || '')}" ${dis}>`)}
       ${field('Deal value (₹)', `<input class="input" name="value" type="number" min="0" step="1000" value="${esc(v.value || '')}" ${dis}>`)}
-      ${field('Next follow-up', `<input class="input" name="nextFollowUp" type="date" value="${esc(v.nextFollowUp || '')}" ${dis}>`)}
+      ${field('Next follow-up call', `<div style="display:flex;gap:6px;"><input class="input" name="nextFollowUp" type="date" value="${esc(v.nextFollowUp || '')}" ${dis}><input class="input" name="followUpTime" type="time" value="${esc(v.followUpTime || '')}" title="Time (optional)" style="max-width:120px;" ${dis}></div>`)}
       ${field('Owner', `<select class="select" name="owner" ${editable && isLead(me) ? '' : 'disabled'}>${teamOpts(v.owner)}</select>`)}
       ${field('Source', `<select class="select" name="source" ${dis}>${optList(SOURCES, v.source)}</select>`)}
       ${field('Services interested in', chipsHtml('services', SERVICES, v.services, !editable), true)}
@@ -1449,18 +1452,18 @@ function openDeal(id) {
         const f = formVals(w);
         if (!f.company) { w.querySelector('[name=company]').classList.add('err'); return toast('Company name is required', { tone: 'red' }); }
         const ts = Date.now();
-        const nd = { ...(d || { id: uid(), createdAt: ts, createdBy: me.id }), company: f.company, contact: f.contact, phone: f.phone, value: Number(f.value) || 0, nextFollowUp: f.nextFollowUp, owner: f.owner || (d ? d.owner : me.id), source: f.source, services: f.services || [], notes: f.notes, stage: f.stage || 'lead', updatedAt: ts, updatedBy: me.id };
+        const nd = { ...(d || { id: uid(), createdAt: ts, createdBy: me.id }), company: f.company, contact: f.contact, phone: f.phone, value: Number(f.value) || 0, nextFollowUp: f.nextFollowUp, followUpTime: /^\d{2}:\d{2}$/.test(f.followUpTime || '') && f.nextFollowUp ? f.followUpTime : '', owner: f.owner || (d ? d.owner : me.id), source: f.source, services: f.services || [], notes: f.notes, stage: f.stage || 'lead', updatedAt: ts, updatedBy: me.id };
         const becameWon = nd.stage === 'won' && (!d || d.stage !== 'won');
         if (becameWon) nd.wonAt = ts;
         if (nd.stage === 'lost' && (!d || d.stage !== 'lost')) nd.lostAt = ts;
-        put('deal:' + nd.id, nd);
+        calSync('deal', nd.id, put('deal:' + nd.id, nd));
         logAct(d ? (d.stage !== nd.stage ? `moved "${nd.company}" to ${STAGE[nd.stage].label}` : `updated deal "${nd.company}"`) : `added deal "${nd.company}" — ${inrShort(nd.value)}`, 'deal', { type: 'deal', id: nd.id });
         toast(d ? 'Deal saved' : 'Deal added', { tone: 'green', body: nd.company });
         close(); renderAll(true);
         if (becameWon && !nd.clientId && can.manageClients()) setTimeout(() => confirmBox(`🎉 "${nd.company}" won!`, 'Create a client record for this account now?', 'Create client', () => convertToClient(nd)), 250);
       });
       const del = w.querySelector('[data-del]');
-      if (del) del.addEventListener('click', () => confirmBox('Delete deal?', `"${d.company}" will be removed for everyone.`, 'Delete', () => { remove('deal:' + d.id); logAct(`deleted deal "${d.company}"`, 'deal'); close(); toast('Deal deleted', { tone: 'red' }); renderAll(true); }, true));
+      if (del) del.addEventListener('click', () => confirmBox('Delete deal?', `"${d.company}" will be removed for everyone.`, 'Delete', () => { calSync('deal', d.id, remove('deal:' + d.id)); logAct(`deleted deal "${d.company}"`, 'deal'); close(); toast('Deal deleted', { tone: 'red' }); renderAll(true); }, true));
       const conv = w.querySelector('[data-convert]');
       if (conv) conv.addEventListener('click', () => { close(); convertToClient(d); });
     },
