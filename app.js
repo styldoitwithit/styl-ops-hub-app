@@ -11,9 +11,13 @@ const CONFIG = {
   // Sign-in is personal (Employee ID + password) — see auth.js and netlify/functions.
   sbUrl: AUTH_CONFIG.sbUrl,
   sbKey: AUTH_CONFIG.sbKey,
-  pollMs: 5000,
-  heartbeatMs: 30000,
-  onlineMs: 90 * 1000,
+  // Sync cost: each check downloads only what changed since the last one (a few bytes when nothing
+  // changed). A full download runs at sign-in, when a deletion is detected, and every few minutes as a
+  // safety net. Nothing is polled while the app is in the background.
+  pollMs: 15000,
+  fullSyncMs: 10 * 60 * 1000,
+  heartbeatMs: 60000,
+  onlineMs: 150 * 1000,
   awayMs: 30 * 60 * 1000,
 };
 
@@ -215,12 +219,25 @@ const Store = {
       return this.artCache.slice();
     }
     if (this.mode === 'cloud') {
-      const r = await fetch(`${CONFIG.sbUrl}/rest/v1/hub_kv?select=key,value&order=key.asc&limit=10000`, { headers: this.h(), cache: 'no-store' });
+      const r = await fetch(`${CONFIG.sbUrl}/rest/v1/hub_kv?select=key,value,updated_at&order=key.asc&limit=10000`, { headers: this.h(), cache: 'no-store' });
       if (!r.ok) throw new Error('Sync error ' + r.status);
       return await r.json();
     }
     const kv = localKV();
     return Object.keys(kv).sort().map(k => ({ key: k, value: kv[k] }));
+  },
+  // only for the Supabase backend: rows written at or after `sinceIso`
+  async changedSince(sinceIso) {
+    const r = await fetch(`${CONFIG.sbUrl}/rest/v1/hub_kv?select=key,value,updated_at&updated_at=gte.${encodeURIComponent(sinceIso)}&order=updated_at.asc&limit=2000`, { headers: this.h(), cache: 'no-store' });
+    if (!r.ok) throw new Error('Sync error ' + r.status);
+    return await r.json();
+  },
+  // only for the Supabase backend: how many rows exist (a header-only request) — a drop means something was deleted
+  async count() {
+    const r = await fetch(`${CONFIG.sbUrl}/rest/v1/hub_kv?select=key`, { method: 'HEAD', headers: this.h({ Prefer: 'count=exact' }), cache: 'no-store' });
+    if (!r.ok) throw new Error('Sync error ' + r.status);
+    const n = parseInt(((r.headers.get('content-range') || '').split('/')[1] || ''), 10);
+    return Number.isFinite(n) ? n : -1;
   },
   async setMany(rows, opts = {}) {
     if (!rows.length) return;
@@ -262,10 +279,30 @@ const pending = new Map();      // key -> value | TOMB (writes not yet confirmed
 const TOMB = '__deleted__';
 let dataSig = '';
 
-async function pull() {
-  const rows = await Store.all();
-  const m = new Map();
-  rows.forEach(r => m.set(r.key, r.value));
+// Last confirmed server state + where the next "what changed?" check starts from
+let SERVER = new Map(), syncCursor = 0, lastFullSync = 0;
+const SYNC_OVERLAP_MS = 15000;   // re-read a short window so writes that commit slightly late are never missed
+function resetSync() { SERVER = new Map(); syncCursor = 0; lastFullSync = 0; dataSig = ''; }
+function noteStamp(r) { const t = Date.parse(r.updated_at); if (t > syncCursor) syncCursor = t; }
+
+async function pull(opts = {}) {
+  const incremental = Store.mode === 'cloud' && Store.backend === 'supabase';
+  let full = !incremental || opts.full || !syncCursor || Date.now() - lastFullSync > CONFIG.fullSyncMs;
+  if (!full) {
+    const rows = await Store.changedSince(new Date(syncCursor - SYNC_OVERLAP_MS).toISOString());
+    rows.forEach(r => { SERVER.set(r.key, r.value); noteStamp(r); });
+    // fewer rows on the server than we hold → something was deleted: fetch everything once
+    const n = await Store.count();
+    if (n !== SERVER.size) full = true;
+  }
+  if (full) {
+    const rows = await Store.all();
+    SERVER = new Map();
+    rows.forEach(r => { SERVER.set(r.key, r.value); if (r.updated_at) noteStamp(r); });
+    if (incremental && !syncCursor) syncCursor = Date.now();
+    lastFullSync = Date.now();
+  }
+  const m = new Map(SERVER);
   pending.forEach((v, k) => { if (v === TOMB) m.delete(k); else m.set(k, v); });
   DB = m;
   refreshTeam();
@@ -767,7 +804,7 @@ async function logout() {
   me = null; watch = null;
   closeAllModals();
   await AUTH.signOut();   // also turns off this device's notifications for this account
-  DB = new Map(); pending.clear(); dataSig = '';
+  DB = new Map(); pending.clear(); resetSync();
   showLogin();
   toast('Signed out', { body: 'Your status is now offline for the team.' });
 }
@@ -786,7 +823,12 @@ async function tick() {
   } catch (e) { setSyncState(false); }
 }
 function heartbeat() { if (me) put('presence:' + me.id, { status: 'online', ts: Date.now(), device: deviceLabel() }); }
-function startLoops() { stopLoops(); pollTimer = setInterval(tick, CONFIG.pollMs); beatTimer = setInterval(heartbeat, CONFIG.heartbeatMs); }
+// nothing is polled while the app is in the background (minimised, locked phone): it catches up the moment it is reopened
+function startLoops() {
+  stopLoops();
+  pollTimer = setInterval(() => { if (!document.hidden) tick(); }, CONFIG.pollMs);
+  beatTimer = setInterval(() => { if (!document.hidden) heartbeat(); }, CONFIG.heartbeatMs);
+}
 function stopLoops() { clearInterval(pollTimer); clearInterval(beatTimer); pollTimer = beatTimer = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { heartbeat(); tick(); } });
 window.addEventListener('pagehide', () => { if (me) Store.set('presence:' + me.id, { status: 'offline', ts: Date.now(), device: deviceLabel() }, { keepalive: true }).catch(() => {}); });
@@ -1322,7 +1364,7 @@ function openDeleteAccount() {
           close();
           stopLoops(); me = null; watch = null; closeAllModals();
           await AUTH.signOut();
-          DB = new Map(); pending.clear(); dataSig = '';
+          DB = new Map(); pending.clear(); resetSync();
           Prefs.set('lastEmp', '');
           showAuth('notice', { title: 'Account deleted', text: 'Your login has been deleted. Thank you for using STYL OPS HUB.' });
         } catch (e) { toast(e.message, { tone: 'red' }); btn.disabled = false; btn.textContent = 'Delete account'; }
@@ -1653,7 +1695,7 @@ function bindEvents() {
   $('#setSound').addEventListener('click', () => { Prefs.set('sound', !Prefs.get('sound', true)); renderSettings(); chime(); });
   $('#setResync').addEventListener('click', async () => {
     await Store.init();
-    let ok = false; try { await pull(); ok = true; setSyncState(true); } catch (e) { setSyncState(false); }
+    let ok = false; try { await pull({ full: true }); ok = true; setSyncState(true); } catch (e) { setSyncState(false); }
     if (ok) await ensureSeed();
     updateSyncUI(); renderAll(true);
     toast(Store.mode === 'cloud' ? 'Live sync connected' : 'Still in local mode', { tone: Store.mode === 'cloud' ? 'green' : 'orange' });
