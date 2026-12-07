@@ -1,0 +1,32 @@
+/* STYL OPS HUB developer console */
+body.dev{background:var(--bg);color:var(--text);min-height:100vh;}
+.dev-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 20px;background:#000;border-bottom:1px solid var(--border);}
+.dev-mark{width:26px;height:auto;}
+.dev-tag{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-dim);border-radius:6px;padding:3px 8px;text-transform:uppercase;letter-spacing:.05em;}
+.dev-main{max-width:1200px;margin:0 auto;padding:22px 20px 60px;}
+.dev-main h1{font-size:22px;margin:0 0 4px;}
+.dev-sub{color:var(--muted);margin:0 0 18px;font-size:13px;}
+.dev-login{max-width:380px;margin:8vh auto 0;}
+.dev-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px;}
+.dev-kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;}
+.dev-kpi small{display:block;color:var(--muted);font-size:12px;font-weight:600;}
+.dev-kpi b{font-size:24px;}
+.dev-kpi.green b{color:var(--green);} .dev-kpi.red b{color:var(--red);} .dev-kpi.orange b{color:var(--orange);} .dev-kpi.blue b{color:var(--blue);}
+.dev-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+.dev-tabs button{border:1px solid var(--border);background:var(--card-2);color:var(--muted);border-radius:9px;padding:8px 12px;font-weight:700;font-size:13px;}
+.dev-tabs button.on{color:var(--on-accent);background:var(--accent);border-color:var(--accent);}
+.dev-tools{display:flex;gap:8px;margin-bottom:12px;}
+.dev-tools .input{flex:1;min-width:0;}
+.dev-table{overflow-x:auto;border:1px solid var(--border);border-radius:12px;background:var(--card);}
+.dev-table table{width:100%;border-collapse:collapse;font-size:13px;}
+.dev-table th,.dev-table td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;}
+.dev-table th{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;background:var(--card-2);position:sticky;top:0;}
+.dev-table td.wrap{white-space:normal;min-width:180px;}
+.dev-table tr:last-child td{border-bottom:none;}
+.ev{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;}
+.ev-ok{background:var(--green-dim);color:var(--green);} .ev-bad{background:var(--red-dim);color:var(--red);}
+.ev-warn{background:var(--orange-dim);color:var(--orange);} .ev-info{background:var(--blue-dim);color:var(--blue);}
+.ev-grey{background:var(--card-2);color:var(--muted);}
+.dev-empty{text-align:center;color:var(--muted);padding:22px !important;}
+.dev-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+.dev-note{color:var(--muted);font-size:12px;margin-top:10px;}

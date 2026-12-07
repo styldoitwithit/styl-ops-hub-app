@@ -583,6 +583,7 @@ function openMember(id) {
   const body = `
     <div class="profile-head">${avatar(id, 'lg', true, true)}<div class="grow"><h2>${esc(u.name)} ${roleBadge(u)}</h2><div class="sub">${esc(u.title || '')} · ${esc(u.dept || '')}</div><div style="margin-top:4px;">${u.removed ? '<span class="presence-txt offline">Removed from the team</span>' : inactive ? '<span class="presence-txt offline">Deactivated</span>' : (awayTag(id) || presenceText(id))}</div></div></div>
     <div class="detail-grid">
+      ${self || isLead(me) ? `<div><div class="dl">Employee ID</div><div class="dv">${u.employeeId ? esc(u.employeeId) : '<span class="muted">Not set — an admin must add one before they can sign up</span>'}</div></div>` : ''}
       <div><div class="dl">Email</div><div class="dv">${u.email ? `<a href="mailto:${esc(u.email)}" style="color:var(--accent)">${esc(u.email)}</a>` : '—'}</div></div>
       <div><div class="dl">Phone</div><div class="dv">${u.phone ? `<a href="tel:${esc(String(u.phone).replace(/\s/g, ''))}" style="color:var(--accent)">${esc(u.phone)}</a>` : '—'}</div></div>
       <div><div class="dl">Reports to</div><div class="dv">${mgr ? `<span class="linkish" data-member="${mgr.id}">${esc(mgr.name)}</span>` : '—'}</div></div>
@@ -640,29 +641,35 @@ function openMemberForm(id) {
       ${field('Job title', `<input class="input" name="title" value="${esc(v.title || '')}" placeholder="e.g. Social Media Executive">`)}
       ${field('Department', `<input class="input" name="dept" list="deptList" value="${esc(v.dept || '')}" placeholder="Pick or type a new one"><datalist id="deptList">${depts.map(d => `<option value="${esc(d)}">`).join('')}</datalist>`)}
       ${field('Reports to', `<select class="select" name="reportsTo"><option value="">— Nobody —</option>${optList(TEAM.filter(u => u.id !== id).map(u => ({ v: u.id, l: `${u.name} (${ROLE_LABEL[u.role]})` })), v.reportsTo)}</select>`)}
-      ${field('Work email', `<input class="input" name="email" type="email" value="${esc(v.email || '')}" placeholder="name@company.com">`)}
+      ${field('Employee ID *', `<input class="input" name="employeeId" value="${esc(v.employeeId || '')}" placeholder="e.g. STYL014" autocapitalize="characters" spellcheck="false" maxlength="32">`)}
+      ${field('Work email *', `<input class="input" name="email" type="email" value="${esc(v.email || '')}" placeholder="name@company.com">`)}
       ${field('Phone', `<input class="input" name="phone" type="tel" value="${esc(v.phone || '')}">`)}
       ${field('Joined on', `<input class="input" name="joined" type="date" value="${esc(v.joined || '')}">`)}
     </div>
-    <div class="hint"><b>Role permissions:</b> Admins see company figures and manage the team · Managers approve tasks and leave for the people who report to them · Employees manage their own tasks, deals, OKRs and leave.<br>New members sign in with the same Company ID and password, then pick their name.</div>`;
+    <div class="hint"><b>Role permissions:</b> Admins see company figures and manage the team · Managers approve tasks and leave for the people who report to them · Employees manage their own tasks, deals, OKRs and leave.<br><b>Login:</b> the person opens the app → <b>Create your account</b> → enters this <b>Employee ID</b> and <b>work email</b>, their mobile number and a password of their choice. After that they sign in with Employee ID + password.</div>`;
   openModal({
     title: m ? `Edit ${m.name}` : 'Add team member', body,
     foot: `<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-save>${m ? 'Save changes' : 'Add member'}</button>`,
     onMount: (w, close) => w.querySelector('[data-save]').addEventListener('click', () => {
       const f = formVals(w);
       if (!f.name) { w.querySelector('[name=name]').classList.add('err'); return toast('Name is required', { tone: 'red' }); }
-      if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) { w.querySelector('[name=email]').classList.add('err'); return toast('That email address looks wrong', { tone: 'red' }); }
+      f.employeeId = String(f.employeeId || '').trim().toUpperCase();
+      f.email = String(f.email || '').trim().toLowerCase();
+      if (!/^[A-Z0-9_-]{2,32}$/.test(f.employeeId)) { w.querySelector('[name=employeeId]').classList.add('err'); return toast('Employee ID is required: 2–32 letters, numbers, - or _', { tone: 'red' }); }
+      if (ALL_MEMBERS.some(u => u.id !== id && String(u.employeeId || '').toUpperCase() === f.employeeId)) { w.querySelector('[name=employeeId]').classList.add('err'); return toast('Another member already has that Employee ID', { tone: 'red' }); }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) { w.querySelector('[name=email]').classList.add('err'); return toast('A valid work email is required — it is used to sign up and reset the password', { tone: 'red' }); }
+      if (ALL_MEMBERS.some(u => u.id !== id && String(u.email || '').toLowerCase() === f.email)) { w.querySelector('[name=email]').classList.add('err'); return toast('Another member already uses that email', { tone: 'red' }); }
       if (ALL_MEMBERS.some(u => u.id !== id && u.name.toLowerCase() === f.name.toLowerCase())) return toast('Someone with that name already exists', { tone: 'red' });
       if (m && m.role === 'admin' && f.role !== 'admin' && TEAM.filter(x => x.role === 'admin').length <= 1) return toast('Keep at least one admin', { tone: 'red' });
       if (m && m.id === me.id && f.role !== 'admin') return toast("You can't remove your own admin role", { tone: 'red' });
       const ts = Date.now();
       const newId = m ? m.id : (f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || 'member') + '-' + Math.random().toString(36).slice(2, 6);
-      const nm = { ...(m || { id: newId, active: true, createdAt: ts, createdBy: me.id, color: AV_COLORS[ALL_MEMBERS.length % AV_COLORS.length] }), name: f.name, role: f.role, title: f.title, dept: f.dept, reportsTo: f.reportsTo, email: f.email, phone: f.phone, joined: f.joined, updatedAt: ts, updatedBy: me.id };
+      const nm = { ...(m || { id: newId, active: true, createdAt: ts, createdBy: me.id, color: AV_COLORS[ALL_MEMBERS.length % AV_COLORS.length] }), name: f.name, role: f.role, title: f.title, dept: f.dept, reportsTo: f.reportsTo, employeeId: f.employeeId, email: f.email, phone: f.phone, joined: f.joined, updatedAt: ts, updatedBy: me.id };
       put('member:' + nm.id, nm);
       refreshTeam();
       setupFilters();
       logAct(m ? `updated ${nm.name}'s profile` : `added ${nm.name} to the team as ${ROLE_LABEL[nm.role].toLowerCase()}`, 'member', { type: 'member', id: nm.id });
-      toast(m ? 'Profile saved' : `${nm.name} added to the team`, { tone: 'green', body: m ? '' : 'They can sign in now with the company login.' });
+      toast(m ? 'Profile saved' : `${nm.name} added to the team`, { tone: 'green', body: m ? '' : `They can now create their account with Employee ID ${nm.employeeId}.` });
       close(); renderAll(true);
       if (!m) setTimeout(() => openMember(nm.id), 250);
     }),

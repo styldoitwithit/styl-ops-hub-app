@@ -32,30 +32,108 @@
 
 <!-- ============ LOGIN ============ -->
 <div class="login-screen hidden" id="loginScreen">
-  <form class="login-card" id="loginForm" autocomplete="off" novalidate>
+  <!-- Log in -->
+  <form class="login-card auth-pane" id="loginForm" novalidate>
     <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
     <span class="eyebrow">Operations Hub</span>
-    <p class="login-sub">Sign in to your workspace</p>
-    <div class="login-error" id="loginError"></div>
+    <p class="login-sub">Sign in with your Employee ID</p>
+    <div class="login-error" id="loginError" role="alert"></div>
     <div class="field">
-      <label for="loginCompany">Company ID</label>
-      <input class="input" id="loginCompany" placeholder="e.g. STYL2026" autocapitalize="characters">
+      <label for="loginEmp">Employee ID</label>
+      <input class="input" id="loginEmp" name="username" placeholder="e.g. STYL001" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="32" required>
     </div>
     <div class="field">
       <label for="loginPassword">Password</label>
       <div class="pw-wrap">
-        <input class="input" type="password" id="loginPassword" placeholder="Enter team password">
-        <button type="button" class="pw-eye" id="pwEye" aria-label="Show password"></button>
+        <input class="input" type="password" id="loginPassword" name="password" placeholder="Your password" autocomplete="current-password" maxlength="72" required>
+        <button type="button" class="pw-eye" data-eye="loginPassword" aria-label="Show password"></button>
       </div>
     </div>
-    <div class="field">
-      <label for="loginUser">Who is signing in?</label>
-      <select class="select" id="loginUser"><option value="">Select your name</option></select>
-    </div>
+    <div class="auth-row"><button type="button" class="auth-link" data-auth="forgot">Forgot password?</button></div>
     <button class="btn btn-primary btn-block" type="submit" style="padding:13px;">Sign In</button>
+    <p class="auth-alt">New to STYL OPS HUB? <button type="button" class="auth-link" data-auth="signup">Create your account</button></p>
     <p class="login-hint">Restricted to STYL team members. Sign-ins and sign-outs are recorded.</p>
     <button type="button" class="login-install install-only-browser" id="installLoginBtn"><span data-ic="download" class="sm"></span>Install the app on this device</button>
+    <p class="auth-legal"><a href="/privacy.html">Privacy Policy</a></p>
   </form>
+
+  <!-- Create account (first time) -->
+  <form class="login-card auth-pane hidden" id="signupForm" novalidate>
+    <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
+    <span class="eyebrow">Create your account</span>
+    <p class="login-sub">Use the Employee ID and work email your admin added for you</p>
+    <div class="login-error" role="alert"></div>
+    <div class="field">
+      <label for="suEmp">Employee ID</label>
+      <input class="input" id="suEmp" name="username" placeholder="e.g. STYL001" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="32" required>
+    </div>
+    <div class="field">
+      <label for="suEmail">Work email</label>
+      <input class="input" id="suEmail" type="email" placeholder="name@company.com" autocomplete="email" maxlength="254" required>
+    </div>
+    <div class="field">
+      <label for="suPhone">Mobile number</label>
+      <input class="input" id="suPhone" type="tel" placeholder="+91 98765 43210" autocomplete="tel" maxlength="20" required>
+    </div>
+    <div class="field">
+      <label for="suPw">Create password</label>
+      <div class="pw-wrap">
+        <input class="input" type="password" id="suPw" placeholder="At least 8 characters" autocomplete="new-password" maxlength="72" required>
+        <button type="button" class="pw-eye" data-eye="suPw" aria-label="Show password"></button>
+      </div>
+      <p class="pw-rules">8+ characters, with at least one letter and one number.</p>
+    </div>
+    <div class="field">
+      <label for="suPw2">Confirm password</label>
+      <input class="input" type="password" id="suPw2" placeholder="Type it again" autocomplete="new-password" maxlength="72" required>
+    </div>
+    <label class="check-row"><input type="checkbox" id="suTerms"> <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+    <button class="btn btn-primary btn-block" type="submit" style="padding:13px;">Create account</button>
+    <p class="auth-alt">Already have an account? <button type="button" class="auth-link" data-auth="login">Log in</button></p>
+  </form>
+
+  <!-- Forgot password -->
+  <form class="login-card auth-pane hidden" id="forgotForm" novalidate>
+    <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
+    <span class="eyebrow">Forgot password</span>
+    <p class="login-sub">We'll email a reset link to the email address on your account</p>
+    <div class="login-error" role="alert"></div>
+    <div class="field">
+      <label for="fgEmp">Employee ID</label>
+      <input class="input" id="fgEmp" placeholder="e.g. STYL001" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="32" required>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit" style="padding:13px;">Send reset link</button>
+    <p class="auth-alt"><button type="button" class="auth-link" data-auth="login">&larr; Back to log in</button></p>
+  </form>
+
+  <!-- Set a new password (opened from the email link) -->
+  <form class="login-card auth-pane hidden" id="resetForm" novalidate>
+    <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
+    <span class="eyebrow">Set a new password</span>
+    <p class="login-sub">Choose a new password for your account</p>
+    <div class="login-error" role="alert"></div>
+    <div class="field">
+      <label for="rsPw">New password</label>
+      <div class="pw-wrap">
+        <input class="input" type="password" id="rsPw" placeholder="At least 8 characters" autocomplete="new-password" maxlength="72" required>
+        <button type="button" class="pw-eye" data-eye="rsPw" aria-label="Show password"></button>
+      </div>
+      <p class="pw-rules">8+ characters, with at least one letter and one number.</p>
+    </div>
+    <div class="field">
+      <label for="rsPw2">Confirm new password</label>
+      <input class="input" type="password" id="rsPw2" placeholder="Type it again" autocomplete="new-password" maxlength="72" required>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit" style="padding:13px;">Save password</button>
+  </form>
+
+  <!-- Message (check your email, etc.) -->
+  <div class="login-card auth-pane hidden" id="noticePane">
+    <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
+    <span class="eyebrow" id="noticeTitle">Check your email</span>
+    <p class="auth-notice" id="noticeText"></p>
+    <button type="button" class="btn btn-primary btn-block" data-auth="login" style="padding:13px;">Back to log in</button>
+  </div>
 </div>
 
 <!-- ============ GREETING ============ -->
@@ -245,13 +323,18 @@
           <div class="card">
             <div class="card-head"><h3>Account</h3></div>
             <div class="set-row"><div><b>Signed in as</b><p id="setName">—</p></div><span id="setRole"></span></div>
+            <div class="set-row"><div><b>Employee ID</b><p id="setEmp">—</p></div></div>
+            <div class="set-row"><div><b>Login email</b><p id="setEmail">—</p></div></div>
             <div class="set-row"><div><b>Department</b><p id="setDept">—</p></div></div>
+            <div class="set-row"><div><b>Password</b><p>Change the password you use to sign in.</p></div><button class="btn btn-ghost btn-sm" id="setChangePw">Change</button></div>
             <div class="set-row"><div><b>Sign out</b><p>End your session on this device. Your status changes to offline for the team.</p></div><button class="btn btn-ghost btn-sm" id="setLogout">Log out</button></div>
+            <div class="set-row"><div><b>Delete my account</b><p>Removes your login. Your work in the team workspace stays. <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p></div><button class="btn btn-danger btn-sm" id="setDelete">Delete</button></div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Preferences</h3></div>
             <div class="set-row"><div><b>Dark mode</b><p>Switch between dark and light themes.</p></div><button class="switch" id="setTheme" aria-label="Dark mode"></button></div>
-            <div class="set-row"><div><b>Desktop / phone notifications</b><p>Get a system notification for new messages and tasks assigned to you while the app is in the background.</p></div><button class="switch" id="setNotify" aria-label="Notifications"></button></div>
+            <div class="set-row"><div><b>Phone / desktop notifications</b><p>Get notified about tasks assigned to you, @mentions, announcements and new sign-ins to your account — even when the app is closed. On iPhone, add the app to your Home Screen first.</p></div><button class="switch" id="setNotify" aria-label="Notifications"></button></div>
+            <div class="set-row" id="setTestRow"><div><b>Test notification</b><p>Send a test notification to this device.</p></div><button class="btn btn-ghost btn-sm" id="setTestPush">Send test</button></div>
             <div class="set-row"><div><b>In-app sounds</b><p>Play a soft chime for new messages.</p></div><button class="switch" id="setSound" aria-label="Sounds"></button></div>
           </div>
           <div class="card">
@@ -282,6 +365,8 @@
 
 <div id="modalRoot"></div>
 
+<script src="/vendor/supabase-2.49.4.js"></script>
+<script src="/auth.js"></script>
 <script src="/app.js"></script>
 <script src="/features.js"></script>
 </body>

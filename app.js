@@ -8,10 +8,9 @@
 
 /* ================= CONFIG ================= */
 const CONFIG = {
-  companyId: 'STYL2026',
-  password: 'StylOps@2026',
-  sbUrl: 'https://ntdfmyvqcmwdtqdsdgao.supabase.co',
-  sbKey: 'sb_publishable_FFnyRMsYs6UwB_vK0yg74A_Qwy7KxrU',
+  // Sign-in is personal (Employee ID + password) — see auth.js and netlify/functions.
+  sbUrl: AUTH_CONFIG.sbUrl,
+  sbKey: AUTH_CONFIG.sbKey,
   pollMs: 5000,
   heartbeatMs: 30000,
   onlineMs: 90 * 1000,
@@ -180,7 +179,8 @@ function saveLocalKV(kv) { localStorage.setItem(LOCAL_KEY, JSON.stringify(kv)); 
 
 const Store = {
   mode: 'local', lastError: null, backend: 'none', artCol: null, artCache: null,
-  h(extra) { return Object.assign({ apikey: CONFIG.sbKey, 'Content-Type': 'application/json' }, extra || {}); },
+  // every request carries the signed-in person's token; the database only lets active team members in
+  h(extra) { return Object.assign({ apikey: CONFIG.sbKey, 'Content-Type': 'application/json' }, AUTH.token ? { Authorization: 'Bearer ' + AUTH.token } : {}, extra || {}); },
   async init() {
     if (this.backend === 'artifact') return this.mode;
     // 1) opened as a claude.ai artifact: one live store shared by everyone the page is shared with
@@ -577,61 +577,158 @@ function applyTheme(mode) {
 async function boot() {
   applyTheme(Prefs.get('theme', 'dark'));
   hydrateIcons();
-  $('#pwEye').innerHTML = ic('eye');
+  $$('.pw-eye').forEach(b => { b.innerHTML = ic('eye'); });
+  Prefs.set('session', null);   // old shared-password sessions are no longer valid
 
-  const minSplash = new Promise(r => setTimeout(r, 1900));
-  const ready = (async () => { await Store.init(); try { await pull(); } catch (e) { /* offline */ } })();
-  await Promise.all([minSplash, ready]);
+  // If an admin deactivates someone or their session ends elsewhere, drop back to the login screen.
+  AUTH.onSignedOut = () => { if (me) { stopLoops(); me = null; watch = null; closeAllModals(); showLogin(); toast('You have been signed out', { tone: 'orange' }); } };
+  AUTH.onRecovery = () => showAuth('reset');
+
+  const minSplash = new Promise(r => setTimeout(r, 1500));
+  let session = null;
+  try { session = await AUTH.ready(); } catch (e) { session = null; }
+  await minSplash;
   $('#splash').classList.add('out');
   setTimeout(() => { const s = $('#splash'); if (s) s.remove(); }, 500);
 
-  const session = Prefs.get('session', null);
-  if (session && USER[session.uid] && USER[session.uid].active !== false) { me = USER[session.uid]; await enterApp(false); }
-  else showLogin();
+  const link = AUTH.linkInfo;
+  if (link.error) { showLogin(); return authMsg('loginForm', /expired|invalid/i.test(link.error) ? 'That email link has expired or was already used. Please request a new one.' : link.error); }
+  if (session && link.type === 'recovery') return showAuth('reset');
+  if (session) {
+    // a confirmation link signs the person straight in: treat it like a fresh login
+    const fresh = link.type === 'signup' || link.type === 'magiclink' || link.type === 'invite';
+    return startSession(fresh);
+  }
+  showLogin();
 }
 
-/* login dropdown is built from the live member list, so newly added teammates can sign in */
-function populateLogin() {
-  const sel = $('#loginUser');
-  sel.innerHTML = '<option value="">Select your name</option>';
-  ['admin', 'manager', 'employee'].forEach(role => {
-    const people = TEAM.filter(u => u.role === role);
-    if (!people.length) return;
-    const g = document.createElement('optgroup'); g.label = ROLE_LABEL[role] + 's';
-    people.forEach(u => { const o = document.createElement('option'); o.value = u.id; o.textContent = `${u.name} — ${u.title}`; g.appendChild(o); });
-    sel.appendChild(g);
-  });
-}
+/* ---------- Auth screens: log in · create account · forgot · set new password ---------- */
+const AUTH_PANES = { login: 'loginForm', signup: 'signupForm', forgot: 'forgotForm', reset: 'resetForm', notice: 'noticePane' };
+const RX_EMP = /^[A-Z0-9_-]{2,32}$/;
+const normEmp = v => String(v || '').trim().toUpperCase();
+const pwOk = p => p.length >= 8 && p.length <= 72 && /[A-Za-z]/.test(p) && /[0-9]/.test(p);
 
-function showLogin() {
-  populateLogin();
+function showAuth(name, opts = {}) {
   $('#app').classList.add('hidden');
+  $('#greetScreen').classList.add('hidden');
   $('#loginScreen').classList.remove('hidden');
-  $('#loginForm').reset();
-  $('#loginError').classList.remove('show');
-  if (window.innerWidth > 600) setTimeout(() => $('#loginCompany').focus(), 50);
+  Object.entries(AUTH_PANES).forEach(([k, id]) => $('#' + id).classList.toggle('hidden', k !== name));
+  const pane = $('#' + AUTH_PANES[name]);
+  if (pane.tagName === 'FORM' && !opts.keep) pane.reset();
+  $$('.login-error', pane).forEach(e => e.classList.remove('show', 'ok'));
+  if (name === 'login') { const last = Prefs.get('lastEmp', ''); if (last) $('#loginEmp').value = last; }
+  if (name === 'notice') { $('#noticeTitle').textContent = opts.title || 'Check your email'; $('#noticeText').textContent = opts.text || ''; }
+  const first = pane.querySelector('input:not([type=checkbox])');
+  if (first && window.innerWidth > 600) setTimeout(() => (name === 'login' && first.value ? $('#loginPassword') : first).focus(), 50);
+  window.scrollTo(0, 0);
 }
-function loginError(msg) { const e = $('#loginError'); e.textContent = msg; e.classList.add('show'); }
+function showLogin() { showAuth('login'); }
+function authMsg(formId, msg, ok = false) {
+  const e = $('#' + formId).querySelector('.login-error');
+  e.textContent = msg; e.classList.toggle('ok', ok); e.classList.add('show');
+  e.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+const loginError = msg => authMsg('loginForm', msg);
+async function busy(form, fn) {
+  const btn = form.querySelector('button[type=submit]');
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Please wait…';
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = label; }
+}
 
 async function attemptLogin(ev) {
   ev.preventDefault();
-  const id = $('#loginCompany').value.trim(), pw = $('#loginPassword').value, userId = $('#loginUser').value;
-  if (!id || !pw || !userId) return loginError('Please enter the Company ID, password and choose your name.');
-  if (id.toLowerCase() !== CONFIG.companyId.toLowerCase()) return loginError('Company ID is incorrect.');
-  if (pw !== CONFIG.password) return loginError('Password is incorrect (it is case-sensitive).');
-  if (!USER[userId] || USER[userId].active === false) return loginError('This account has been deactivated. Please contact an admin.');
-  me = USER[userId];
-  Prefs.set('session', { uid: me.id, ts: Date.now() });
-  const ts = Date.now();
-  put('hist:' + ts + '_' + me.id, { id: ts + '_' + me.id, user: me.id, action: 'login', ts, device: deviceLabel() });
-  put('presence:' + me.id, { status: 'online', ts, device: deviceLabel() });
-  $('#loginScreen').classList.add('hidden');
-  $('#greetText').textContent = `${greeting()}, ${me.name.split(' ')[0]}`;
-  $('#greetSub').textContent = `Opening your ${ROLE_LABEL[me.role].toLowerCase()} dashboard…`;
-  $('#greetScreen').classList.remove('hidden');
-  await new Promise(r => setTimeout(r, 1300));
-  $('#greetScreen').classList.add('hidden');
-  await enterApp(true);
+  const form = ev.currentTarget;
+  const emp = normEmp($('#loginEmp').value), pw = $('#loginPassword').value;
+  if (!emp || !pw) return loginError('Enter your Employee ID and password.');
+  if (!RX_EMP.test(emp)) return loginError('Employee IDs use only letters, numbers, - and _.');
+  await busy(form, async () => {
+    try {
+      await AUTH.login(emp, pw);
+      Prefs.set('lastEmp', emp);
+      await startSession(true);
+    } catch (e) { loginError(e.message); }
+  });
+}
+
+async function attemptSignup(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  const emp = normEmp($('#suEmp').value), email = $('#suEmail').value.trim().toLowerCase();
+  const phone = $('#suPhone').value.replace(/[\s()-]/g, ''), pw = $('#suPw').value, pw2 = $('#suPw2').value;
+  const err = m => authMsg('signupForm', m);
+  if (!RX_EMP.test(emp)) return err('Enter your Employee ID (letters and numbers, e.g. STYL001).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Enter a valid work email.');
+  if (!/^\+?[0-9]{10,15}$/.test(phone)) return err('Enter a valid mobile number (10–15 digits, e.g. +919876543210).');
+  if (!pwOk(pw)) return err('Password must be 8+ characters with at least one letter and one number.');
+  if (pw !== pw2) return err("The two passwords don't match.");
+  if (!$('#suTerms').checked) return err('Please accept the Privacy Policy.');
+  await busy(form, async () => {
+    try {
+      const out = await AUTH.api('signup', { employee_id: emp, email, phone, password: pw, accept_terms: true });
+      Prefs.set('lastEmp', emp);
+      if (out.session) {
+        await AUTH.sb.auth.setSession({ access_token: out.session.access_token, refresh_token: out.session.refresh_token });
+        await AUTH.ready();
+        return startSession(true);
+      }
+      if (out.needs_password_link) return showAuth('notice', { title: 'Set your password', text: `You already have a STYL login with this email. We've sent a link to ${out.email_hint} — open it on this device to set your STYL OPS HUB password.` });
+      showAuth('notice', { title: 'Confirm your email', text: `Almost done! We've sent a confirmation link to ${out.email_hint}. Open it on this device to finish creating your account. (Check spam if you don't see it.)` });
+    } catch (e) { err(e.message); }
+  });
+}
+
+async function attemptForgot(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  const emp = normEmp($('#fgEmp').value);
+  if (!RX_EMP.test(emp)) return authMsg('forgotForm', 'Enter your Employee ID.');
+  await busy(form, async () => {
+    try {
+      const out = await AUTH.api('forgot', { employee_id: emp });
+      showAuth('notice', { title: 'Check your email', text: (out.message || 'If that Employee ID has an account, we have emailed a reset link.') + ' The link works once and expires in 1 hour.' });
+    } catch (e) { authMsg('forgotForm', e.message); }
+  });
+}
+
+async function attemptReset(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  const pw = $('#rsPw').value, pw2 = $('#rsPw2').value;
+  if (!pwOk(pw)) return authMsg('resetForm', 'Password must be 8+ characters with at least one letter and one number.');
+  if (pw !== pw2) return authMsg('resetForm', "The two passwords don't match.");
+  await busy(form, async () => {
+    try {
+      await AUTH.updatePassword(pw);
+      toast('Password saved', { tone: 'green' });
+      await startSession(true);
+    } catch (e) { authMsg('resetForm', e.message); }
+  });
+}
+
+/* Signed in with Supabase → load the shared workspace and find which team member this is. */
+async function startSession(fresh) {
+  let acct = null;
+  try { acct = await AUTH.loadAccount(); } catch (e) { acct = null; }
+  const deny = async msg => { await AUTH.signOut(); me = null; showLogin(); loginError(msg); };
+  if (!acct) return deny("Your login isn't linked to the team yet. If you just signed up, ask an admin to check your Employee ID and email on the Team page.");
+  await Store.init();
+  try { await pull(); } catch (e) { /* offline: enterApp shows the sync state */ }
+  if (Store.mode === 'cloud' && !DB.has('member:' + acct.member_id)) return deny('This account has been deactivated or removed. Please contact an admin.');
+  if (!USER[acct.member_id] || USER[acct.member_id].active === false) return deny('This account has been deactivated. Please contact an admin.');
+  me = USER[acct.member_id];
+  if (fresh) {
+    const ts = Date.now();
+    put('hist:' + ts + '_' + me.id, { id: ts + '_' + me.id, user: me.id, action: 'login', ts, device: deviceLabel() });
+    put('presence:' + me.id, { status: 'online', ts, device: deviceLabel() });
+    $('#loginScreen').classList.add('hidden');
+    $('#greetText').textContent = `${greeting()}, ${me.name.split(' ')[0]}`;
+    $('#greetSub').textContent = `Opening your ${ROLE_LABEL[me.role].toLowerCase()} dashboard…`;
+    $('#greetScreen').classList.remove('hidden');
+    await new Promise(r => setTimeout(r, 1300));
+    $('#greetScreen').classList.add('hidden');
+  }
+  await enterApp(fresh);
 }
 
 async function enterApp(fresh) {
@@ -641,9 +738,10 @@ async function enterApp(fresh) {
   try { await pull(); pulled = true; } catch (e) { setSyncState(false); }
   if (pulled) { await ensureSeed(); pruneOld(); }   // never seed on a failed read — it could overwrite real data
   if (!USER[me.id] || USER[me.id].active === false) {
-    Prefs.set('session', null); me = null;
-    toast('The team list was updated — please sign in again', { tone: 'orange' });
-    return showLogin();
+    me = null;
+    await AUTH.signOut();
+    showLogin();
+    return loginError('This account has been deactivated. Please contact an admin.');
   }
   put('presence:' + me.id, { status: 'online', ts: Date.now(), device: deviceLabel() });
   setWatchBaseline();
@@ -665,9 +763,10 @@ async function logout() {
     put('presence:' + me.id, { status: 'offline', ts, device: deviceLabel() }),
     put('hist:' + ts + '_' + me.id, { id: ts + '_' + me.id, user: me.id, action: 'logout', ts, device: deviceLabel() }),
   ]);
-  Prefs.set('session', null);
   me = null; watch = null;
   closeAllModals();
+  await AUTH.signOut();   // also turns off this device's notifications for this account
+  DB = new Map(); pending.clear(); dataSig = '';
   showLogin();
   toast('Signed out', { body: 'Your status is now offline for the team.' });
 }
@@ -1100,6 +1199,9 @@ function advanceTask(id) {
 function saveTaskStatus(t, status, patch = {}) {
   put('task:' + t.id, { ...t, ...patch, status, updatedAt: Date.now(), updatedBy: me.id });
   const verb = { progress: t.status === 'review' ? 'Sent back' : 'Started', review: 'Submitted for approval', done: t.status === 'review' ? 'Approved' : 'Completed', todo: 'Reopened' }[status];
+  if (t.status === 'review' && t.assignee !== me.id && (status === 'done' || status === 'progress')) {
+    AUTH.relay('approval', [t.assignee], status === 'done' ? 'Your task was approved ✅' : 'Your task was sent back', t.title, '/#/tasks');
+  }
   logAct(`${verb.toLowerCase()} task "${t.title}"`, 'task', { type: 'task', id: t.id });
   toast(`${verb}: ${t.title}`, { tone: status === 'done' ? 'green' : status === 'review' ? 'orange' : 'blue' });
   renderAll(true);
@@ -1141,6 +1243,14 @@ function sendMessage(text, channel) {
   const ts = Date.now(), id = uid();
   put('msg:' + ts + '_' + id, { id, user: me.id, channel, text: text.slice(0, 1000), ts });
   if (watch) watch.msgTs = Math.max(watch.msgTs, ts);
+  // phone notifications: announcements go to everyone, @mentions to the people mentioned
+  const chLabel = (CHANNELS.find(c => c.id === channel) || { label: '' }).label;
+  if (channel === 'announcements') AUTH.relay('announcement', ['*'], '📣 New announcement', text.slice(0, 160), '/#/messages');
+  else {
+    const named = new Set((text.match(/@([A-Za-z]+)/g) || []).map(m => m.slice(1).toLowerCase()));
+    const to = TEAM.filter(u => u.id !== me.id && named.has(u.name.split(' ')[0].toLowerCase())).map(u => u.id);
+    if (to.length) AUTH.relay('mention', to, `You were mentioned in ${chLabel}`, text.slice(0, 160), '/#/messages');
+  }
   const read = Prefs.get('read_' + me.id, {}); read[channel] = ts; Prefs.set('read_' + me.id, read);
   return true;
 }
@@ -1154,12 +1264,70 @@ function renderSettings() {
   $('#setName').textContent = `${me.name} — ${me.title}`;
   $('#setRole').innerHTML = roleBadge(me);
   $('#setDept').textContent = me.dept;
+  $('#setEmp').textContent = (AUTH.account && AUTH.account.employee_id) || '—';
+  $('#setEmail').textContent = (AUTH.user && AUTH.user.email) || '—';
   $('#setTheme').classList.toggle('on', document.documentElement.getAttribute('data-theme') === 'dark');
-  $('#setNotify').classList.toggle('on', Prefs.get('notify', false) && 'Notification' in window && Notification.permission === 'granted');
+  AUTH.pushState().then(s => {
+    $('#setNotify').classList.toggle('on', s === 'on');
+    $('#setTestRow').classList.toggle('hidden', s !== 'on');
+  }).catch(() => {});
   $('#setSound').classList.toggle('on', Prefs.get('sound', true));
   $('#setLink').textContent = location.origin;
   $('#adminResetRow').classList.toggle('hidden', !can.reset());
   updateSyncUI();
+}
+
+function openChangePassword() {
+  openModal({
+    title: 'Change password',
+    body: `<div class="form-grid one">
+      <div class="field"><label>Current password</label><input class="input" type="password" name="cur" autocomplete="current-password" maxlength="72"></div>
+      <div class="field"><label>New password</label><input class="input" type="password" name="pw" autocomplete="new-password" maxlength="72"><p class="pw-rules">8+ characters, with at least one letter and one number.</p></div>
+      <div class="field"><label>Confirm new password</label><input class="input" type="password" name="pw2" autocomplete="new-password" maxlength="72"></div>
+    </div>`,
+    foot: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-save>Change password</button>',
+    onMount: (w, close) => {
+      const btn = w.querySelector('[data-save]');
+      btn.addEventListener('click', async () => {
+        const cur = w.querySelector('[name=cur]').value, pw = w.querySelector('[name=pw]').value, pw2 = w.querySelector('[name=pw2]').value;
+        if (!cur) return toast('Enter your current password', { tone: 'red' });
+        if (!pwOk(pw)) return toast('New password needs 8+ characters with a letter and a number', { tone: 'red' });
+        if (pw !== pw2) return toast("The new passwords don't match", { tone: 'red' });
+        btn.disabled = true; btn.textContent = 'Saving…';
+        try { await AUTH.changePassword(cur, pw); close(); toast('Password changed', { tone: 'green', body: 'Use the new password next time you sign in.' }); }
+        catch (e) { toast(e.message, { tone: 'red' }); }
+        finally { btn.disabled = false; btn.textContent = 'Change password'; }
+      });
+    },
+  });
+}
+
+function openDeleteAccount() {
+  openModal({
+    title: 'Delete my account',
+    body: `<p style="margin:0 0 12px;line-height:1.55;">This permanently deletes your STYL OPS HUB login, your mobile number and this device's notifications. Tasks, deals and messages you created stay in the team workspace because they belong to the company.</p>
+      <p style="margin:0 0 14px;line-height:1.55;" class="muted">Your admin can add you again later, and you can then create a new account with your Employee ID.</p>
+      <div class="field"><label>Enter your password to confirm</label><input class="input" type="password" name="pw" autocomplete="current-password" maxlength="72"></div>`,
+    foot: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-danger" data-del>Delete account</button>',
+    onMount: (w, close) => {
+      const btn = w.querySelector('[data-del]');
+      btn.addEventListener('click', async () => {
+        const pw = w.querySelector('[name=pw]').value;
+        if (!pw) return toast('Enter your password', { tone: 'red' });
+        btn.disabled = true; btn.textContent = 'Deleting…';
+        try {
+          await AUTH.disablePush().catch(() => {});
+          await AUTH.api('delete-account', { password: pw }, { auth: true });
+          close();
+          stopLoops(); me = null; watch = null; closeAllModals();
+          await AUTH.signOut();
+          DB = new Map(); pending.clear(); dataSig = '';
+          Prefs.set('lastEmp', '');
+          showAuth('notice', { title: 'Account deleted', text: 'Your login has been deleted. Thank you for using STYL OPS HUB.' });
+        } catch (e) { toast(e.message, { tone: 'red' }); btn.disabled = false; btn.textContent = 'Delete account'; }
+      });
+    },
+  });
 }
 
 /* ================= MODALS ================= */
@@ -1372,6 +1540,7 @@ function openTask(id, prefill) {
         if (status === 'review' && (!t || t.status !== 'review')) nt.submittedAt = ts;
         nt.status = status;
         put('task:' + nt.id, nt);
+        if (nt.assignee !== me.id && (!t || t.assignee !== nt.assignee)) AUTH.relay('task', [nt.assignee], `New task from ${firstName(me.id)}`, nt.title + (nt.due ? ` · due ${fmtDate(nt.due)}` : ''), '/#/tasks');
         const tref = { type: 'task', id: nt.id };
         if (!t) logAct(`created task "${nt.title}"${nt.assignee !== me.id ? ' for ' + firstName(nt.assignee) : ''}`, 'task', tref);
         else if (t.status !== nt.status) logAct(`moved task "${nt.title}" to ${TSTATUS[nt.status].label}`, 'task', tref);
@@ -1417,7 +1586,27 @@ function setupFilters() {
 
 function bindEvents() {
   $('#loginForm').addEventListener('submit', attemptLogin);
-  $('#pwEye').addEventListener('click', () => { const f = $('#loginPassword'); const show = f.type === 'password'; f.type = show ? 'text' : 'password'; $('#pwEye').innerHTML = ic(show ? 'eyeOff' : 'eye'); });
+  $('#signupForm').addEventListener('submit', attemptSignup);
+  $('#forgotForm').addEventListener('submit', attemptForgot);
+  $('#resetForm').addEventListener('submit', attemptReset);
+  $('#loginScreen').addEventListener('click', e => {
+    const sw = e.target.closest('[data-auth]');
+    if (sw) {
+      const carry = normEmp($('#loginEmp').value);
+      showAuth(sw.dataset.auth);
+      if (carry && sw.dataset.auth === 'forgot') $('#fgEmp').value = carry;
+      if (carry && sw.dataset.auth === 'signup') $('#suEmp').value = carry;
+      return;
+    }
+    const eye = e.target.closest('[data-eye]');
+    if (eye) { const f = $('#' + eye.dataset.eye); const show = f.type === 'password'; f.type = show ? 'text' : 'password'; eye.innerHTML = ic(show ? 'eyeOff' : 'eye'); eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); }
+  });
+  $('#setChangePw').addEventListener('click', openChangePassword);
+  $('#setDelete').addEventListener('click', openDeleteAccount);
+  $('#setTestPush').addEventListener('click', async () => {
+    try { await AUTH.testPush(); toast('Test notification sent', { tone: 'green', body: 'It should appear on this device in a few seconds.' }); }
+    catch (e) { toast(e.message, { tone: 'red' }); }
+  });
   $('#logoutBtn').addEventListener('click', logout);
   $('#setLogout').addEventListener('click', logout);
   $('#menuBtn').addEventListener('click', openSidebar);
@@ -1443,12 +1632,22 @@ function bindEvents() {
   $('#ovMsgForm').addEventListener('submit', e => { e.preventDefault(); if (sendMessage($('#ovMsgInput').value, 'general')) { $('#ovMsgInput').value = ''; renderOverview(); toast('Posted to #general', { tone: 'green' }); } });
 
   $('#setNotify').addEventListener('click', async () => {
-    if (!('Notification' in window)) return toast('Notifications are not supported here', { tone: 'orange', body: 'On iPhone, add the app to your Home Screen first.' });
-    if (Prefs.get('notify', false) && Notification.permission === 'granted') { Prefs.set('notify', false); renderSettings(); return toast('Notifications off'); }
-    const p = await Notification.requestPermission();
-    Prefs.set('notify', p === 'granted');
-    renderSettings();
-    toast(p === 'granted' ? 'Notifications on' : 'Permission was not granted', { tone: p === 'granted' ? 'green' : 'orange' });
+    const sw = $('#setNotify');
+    if (sw.disabled) return;
+    sw.disabled = true;
+    try {
+      if ((await AUTH.pushState()) === 'on') {
+        await AUTH.disablePush();
+        Prefs.set('notify', false);
+        toast('Notifications off on this device');
+      } else {
+        await AUTH.enablePush();
+        Prefs.set('notify', true);
+        toast('Notifications on', { tone: 'green', body: "You'll be notified about new tasks, @mentions, announcements and sign-ins." });
+      }
+    } catch (e) {
+      toast(e.message, { tone: 'orange' });
+    } finally { sw.disabled = false; renderSettings(); }
   });
   $('#setSound').addEventListener('click', () => { Prefs.set('sound', !Prefs.get('sound', true)); renderSettings(); chime(); });
   $('#setResync').addEventListener('click', async () => {
