@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STYL OPS HUB</title>
+<meta name="description" content="STYL OPS HUB — sales, clients, tasks and team operations in one place.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="STYL OPS">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- ============ SPLASH ============ -->
+<div class="splash" id="splash">
+  <img class="splash-logo" src="/assets/styl-logo.png" alt="STYL">
+  <p>Operations Hub</p>
+  <div class="splash-bar"><span></span></div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div class="login-screen hidden" id="loginScreen">
+  <form class="login-card" id="loginForm" autocomplete="off" novalidate>
+    <img class="login-logo" src="/assets/styl-logo.png" alt="STYL">
+    <span class="eyebrow">Operations Hub</span>
+    <p class="login-sub">Sign in to your workspace</p>
+    <div class="login-error" id="loginError"></div>
+    <div class="field">
+      <label for="loginCompany">Company ID</label>
+      <input class="input" id="loginCompany" placeholder="e.g. STYL2026" autocapitalize="characters">
+    </div>
+    <div class="field">
+      <label for="loginPassword">Password</label>
+      <div class="pw-wrap">
+        <input class="input" type="password" id="loginPassword" placeholder="Enter team password">
+        <button type="button" class="pw-eye" id="pwEye" aria-label="Show password"></button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="loginUser">Who is signing in?</label>
+      <select class="select" id="loginUser"><option value="">Select your name</option></select>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit" style="padding:13px;">Sign In</button>
+    <p class="login-hint">Restricted to STYL team members. Sign-ins and sign-outs are recorded.</p>
+    <button type="button" class="login-install install-only-browser" id="installLoginBtn"><span data-ic="download" class="sm"></span>Install the app on this device</button>
+  </form>
+</div>
+
+<!-- ============ GREETING ============ -->
+<div class="greet-screen hidden" id="greetScreen">
+  <div><img class="greet-logo" src="/assets/styl-mark.png" alt=""><h1 id="greetText">Welcome</h1><p id="greetSub">Preparing your dashboard&hellip;</p></div>
+</div>
+
+<!-- ============ APP ============ -->
+<div class="app hidden" id="app">
+  <div class="scrim" id="scrim"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><img class="brand-star" src="/assets/styl-mark.png" alt=""><div class="brand-text"><img class="brand-word" src="/assets/styl-word.png" alt="STYL"><small>OPS HUB</small></div></div>
+    <nav class="nav" id="nav">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" data-view="overview"><span data-ic="grid"></span>Overview</button>
+      <button class="nav-item" data-view="sales"><span data-ic="trend"></span>Sales</button>
+      <button class="nav-item" data-view="clients"><span data-ic="briefcase"></span>Clients</button>
+      <button class="nav-item" data-view="tasks"><span data-ic="check"></span>Tasks<span class="count" id="cntTasks"></span></button>
+      <button class="nav-item" data-view="okrs"><span data-ic="target"></span>OKRs</button>
+      <button class="nav-item" data-view="leave"><span data-ic="calendar"></span>Leave<span class="count" id="cntLeave"></span></button>
+      <div class="nav-label">Team</div>
+      <button class="nav-item" data-view="messages"><span data-ic="chat"></span>Messages<span class="count" id="cntMsgs"></span></button>
+      <button class="nav-item" data-view="team"><span data-ic="users"></span>Team</button>
+      <button class="nav-item" data-view="settings"><span data-ic="cog"></span>Settings</button>
+      <button class="nav-item install-only-browser" id="installNavBtn"><span data-ic="download"></span>Install app</button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="sync-pill" id="syncPill"><span class="led"></span><span id="syncText">Connecting&hellip;</span></div>
+      <div class="me-card">
+        <div id="meAv"></div>
+        <div class="meta"><b id="meName">—</b><small id="meRole">—</small></div>
+        <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out"><span data-ic="logout"></span></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"><span data-ic="menu"></span></button>
+      <img class="mob-brand" src="/assets/styl-mark.png" alt="">
+      <div class="titles"><h1 id="topTitle">Overview</h1><div class="sub" id="topSub"></div></div>
+      <div class="actions">
+        <button class="btn btn-ghost btn-sm hide-m install-only-browser" id="installTopBtn"><span data-ic="download" class="sm"></span>Install App</button>
+        <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"><span data-ic="moon"></span></button>
+        <button class="icon-btn" id="bellBtn" title="Messages" aria-label="Messages"><span data-ic="bell"></span><span class="dot hidden" id="bellDot"></span></button>
+        <button class="btn btn-primary btn-sm" id="quickAddBtn"><span data-ic="plus" class="sm"></span><span class="hide-m">New</span></button>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- OVERVIEW -->
+      <section class="view" id="view-overview">
+        <div class="install-banner install-only-browser hidden" id="installBanner">
+          <div class="brand-mark"><img src="/assets/styl-mark.png" alt=""></div>
+          <div class="grow"><b>Install STYL Ops Hub on this device</b><small>Get a home-screen app with full-screen view and faster loading.</small></div>
+          <button class="btn btn-primary btn-sm" id="installBannerBtn">Install</button>
+          <button class="icon-btn" id="installDismiss" aria-label="Dismiss"><span data-ic="x"></span></button>
+        </div>
+        <div class="hello">
+          <div><h2 id="helloText">Good day</h2><p id="helloSub"></p><div class="role-banner" id="roleBanner"></div></div>
+          <div class="seg" id="ovRange"><button data-r="month" class="on">This month</button><button data-r="quarter">Quarter</button><button data-r="year">12 months</button></div>
+        </div>
+        <div id="ovRole" class="hidden"></div>
+        <div id="ovAdmin">
+        <div class="grid kpis" id="ovKpis"></div>
+        <div class="grid cols-2" style="margin-bottom:16px;">
+          <div class="card"><div class="card-head"><h3>Revenue won</h3><span class="muted" style="font-size:12px;" id="ovRevNote"></span></div><div id="ovRevChart"></div></div>
+          <div class="card"><div class="card-head"><h3>Sales pipeline</h3><button class="link" data-go="sales">Open Sales &rarr;</button></div><div id="ovPipeline"></div></div>
+        </div>
+        <div class="grid cols-2" style="margin-bottom:16px;">
+          <div class="card"><div class="card-head"><h3>My tasks</h3><button class="link" data-go="tasks">All tasks &rarr;</button></div><div id="ovMyTasks"></div></div>
+          <div class="card"><div class="card-head"><h3>Task health</h3></div><div id="ovTaskHealth"></div></div>
+        </div>
+        <div class="grid cols-2" style="margin-bottom:16px;">
+          <div class="card"><div class="card-head"><h3 id="ovOkrTitle">OKR progress</h3><button class="link" data-go="okrs">All OKRs &rarr;</button></div><div id="ovOkrs"></div></div>
+          <div class="card"><div class="card-head"><h3>Out of office</h3><button class="link" data-go="leave">Leave &rarr;</button></div><div id="ovAway"></div></div>
+        </div>
+        <div class="grid cols-2">
+          <div class="card"><div class="card-head"><h3>Recent activity</h3></div><div id="ovActivity"></div></div>
+          <div class="grid" style="align-content:start;">
+            <div class="card"><div class="card-head"><h3>Who's online</h3><button class="link" data-go="team">Team &rarr;</button></div><div id="ovOnline"></div></div>
+            <div class="card mini-chat"><div class="card-head"><h3>Team messages</h3><button class="link" data-go="messages">Open chat &rarr;</button></div>
+              <div id="ovMsgs"></div>
+              <form class="chat-input" id="ovMsgForm" style="padding:12px 0 0;border:none;background:none;">
+                <input class="input" id="ovMsgInput" placeholder="Post to #general…" maxlength="1000">
+                <button class="btn btn-primary btn-sm" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- SALES -->
+      <section class="view" id="view-sales">
+        <div class="grid kpis" id="salesKpis"></div>
+        <div class="toolbar">
+          <div class="search grow"><span data-ic="search" class="sm"></span><input class="input" id="salesSearch" placeholder="Search company or contact"></div>
+          <select class="select" id="salesOwner"></select>
+          <select class="select" id="salesStage"></select>
+          <div class="seg" id="salesMode"><button data-m="board" class="on">Board</button><button data-m="list">List</button></div>
+          <button class="btn btn-primary btn-sm" id="addDealBtn"><span data-ic="plus" class="sm"></span>New deal</button>
+        </div>
+        <div id="salesBody"></div>
+      </section>
+
+      <!-- CLIENTS -->
+      <section class="view" id="view-clients">
+        <div class="grid kpis" id="clientKpis"></div>
+        <div class="toolbar">
+          <div class="search grow"><span data-ic="search" class="sm"></span><input class="input" id="clientSearch" placeholder="Search clients, city, industry"></div>
+          <select class="select" id="clientStatus"></select>
+          <select class="select" id="clientService"></select>
+          <button class="btn btn-primary btn-sm" id="addClientBtn"><span data-ic="plus" class="sm"></span>New client</button>
+        </div>
+        <div id="clientBody"></div>
+      </section>
+
+      <!-- TASKS -->
+      <section class="view" id="view-tasks">
+        <div class="grid kpis" id="taskKpis"></div>
+        <div class="toolbar">
+          <div class="seg" id="taskScope"><button data-s="mine" class="on">My tasks</button><button data-s="team" id="scopeTeamBtn">My team</button><button data-s="all" id="scopeAllBtn">All</button><button data-s="approval">Needs approval</button></div>
+          <div class="search grow"><span data-ic="search" class="sm"></span><input class="input" id="taskSearch" placeholder="Search tasks"></div>
+          <select class="select" id="taskPriority"></select>
+          <select class="select" id="taskAssignee"></select>
+          <select class="select" id="taskStatus"></select>
+          <select class="select" id="taskDue"></select>
+          <button class="btn btn-primary btn-sm" id="addTaskBtn"><span data-ic="plus" class="sm"></span>New task</button>
+        </div>
+        <div id="taskBody"></div>
+      </section>
+
+      <!-- OKRS -->
+      <section class="view" id="view-okrs">
+        <div class="grid kpis" id="okrKpis"></div>
+        <div class="toolbar">
+          <select class="select" id="okrPeriod"></select>
+          <select class="select" id="okrOwner"></select>
+          <select class="select" id="okrStatus"></select>
+          <span style="flex:1"></span>
+          <button class="btn btn-primary btn-sm" data-action="newOkr"><span data-ic="plus" class="sm"></span>New objective</button>
+        </div>
+        <div id="okrBody"></div>
+      </section>
+
+      <!-- LEAVE -->
+      <section class="view" id="view-leave">
+        <div class="grid kpis" id="leaveKpis"></div>
+        <div class="toolbar">
+          <div class="seg" id="leaveTab"><button data-t="mine" class="on">My leave</button><button data-t="team">Team</button><button data-t="calendar">Calendar</button></div>
+          <select class="select" id="leaveStatus"></select>
+          <span style="flex:1"></span>
+          <button class="btn btn-primary btn-sm" data-action="newLeave"><span data-ic="plus" class="sm"></span>Request leave</button>
+        </div>
+        <div id="leaveBody"></div>
+      </section>
+
+      <!-- MESSAGES -->
+      <section class="view" id="view-messages">
+        <div class="card chat">
+          <div class="chat-head" id="chanBar"></div>
+          <div class="chat-body" id="chatBody"></div>
+          <form class="chat-input" id="chatForm">
+            <input class="input" id="chatInput" placeholder="Message #general — use @name to mention" maxlength="1000" autocomplete="off">
+            <button class="btn btn-primary" type="submit"><span data-ic="send" class="sm"></span><span class="hide-m">Send</span></button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TEAM -->
+      <section class="view" id="view-team">
+        <div class="grid kpis" id="teamKpis"></div>
+        <div class="card-head"><h3>Members</h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%;"><div class="seg" id="teamFilter"><button data-f="all" class="on">All</button><button data-f="online">Online</button><button data-f="leave">On leave</button><button data-f="admin">Admins</button><button data-f="manager">Managers</button><button data-f="employee">Employees</button><button data-f="inactive" id="teamInactiveBtn" class="hidden">Inactive</button></div><button class="btn btn-primary btn-sm hidden" id="addMemberBtn" data-action="addMember"><span data-ic="userPlus" class="sm"></span>Add member</button></div></div>
+        <div class="team-grid" id="teamGrid"></div>
+        <div class="card" id="teamLogCard"><div class="card-head"><h3 id="teamLogTitle">Sign-in / sign-out log</h3><span class="muted" style="font-size:12px;">Latest 60 events</span></div><div id="teamLog"></div></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="view" id="view-settings">
+        <div class="grid cols-2e">
+          <div class="card">
+            <div class="card-head"><h3>Your access</h3><span id="setAccessRole"></span></div>
+            <div id="setAccess"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Account</h3></div>
+            <div class="set-row"><div><b>Signed in as</b><p id="setName">—</p></div><span id="setRole"></span></div>
+            <div class="set-row"><div><b>Department</b><p id="setDept">—</p></div></div>
+            <div class="set-row"><div><b>Sign out</b><p>End your session on this device. Your status changes to offline for the team.</p></div><button class="btn btn-ghost btn-sm" id="setLogout">Log out</button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Preferences</h3></div>
+            <div class="set-row"><div><b>Dark mode</b><p>Switch between dark and light themes.</p></div><button class="switch" id="setTheme" aria-label="Dark mode"></button></div>
+            <div class="set-row"><div><b>Desktop / phone notifications</b><p>Get a system notification for new messages and tasks assigned to you while the app is in the background.</p></div><button class="switch" id="setNotify" aria-label="Notifications"></button></div>
+            <div class="set-row"><div><b>In-app sounds</b><p>Play a soft chime for new messages.</p></div><button class="switch" id="setSound" aria-label="Sounds"></button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Install the app</h3></div>
+            <div class="set-row"><div><b>Android / Desktop (Chrome, Edge)</b><p>Tap <b>Install</b> below, or open the browser menu &rarr; <b>Install app</b> / <b>Add to Home screen</b>.</p></div><button class="btn btn-primary btn-sm" id="setInstall">Install</button></div>
+            <div class="set-row"><div><b>iPhone / iPad (Safari)</b><p>Tap the <b>Share</b> button &rarr; <b>Add to Home Screen</b> &rarr; <b>Add</b>.</p></div></div>
+            <div class="set-row"><div><b>App link</b><p id="setLink" class="code" style="display:inline-block;margin-top:6px;">—</p></div><button class="btn btn-ghost btn-sm" id="copyLink">Copy link</button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Sync &amp; data</h3></div>
+            <div class="set-row"><div><b id="setSyncLabel">—</b><p id="setSyncDetail">—</p></div><button class="btn btn-ghost btn-sm" id="setResync">Recheck</button></div>
+            <div class="set-row" id="adminResetRow"><div><b>Reset demo data</b><p>Admins only. Restores the sample clients, deals, tasks and messages. Sign-in history is kept.</p></div><button class="btn btn-danger btn-sm" id="setReset">Reset</button></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="bn" data-view="overview"><span data-ic="grid"></span>Overview</button>
+    <button class="bn" data-view="sales"><span data-ic="trend"></span>Sales</button>
+    <button class="bn" data-view="tasks"><span data-ic="check"></span>Tasks<span class="count" id="bnTasks"></span></button>
+    <button class="bn" data-view="messages"><span data-ic="chat"></span>Chat<span class="count" id="bnMsgs"></span></button>
+    <button class="bn" data-action="openMenu"><span data-ic="menu"></span>More</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+
+<script src="/app.js"></script>
+<script src="/features.js"></script>
+</body>
+</html>
