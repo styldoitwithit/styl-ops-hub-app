@@ -254,7 +254,7 @@ const Store = {
         headers: this.h({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
         body: JSON.stringify(rows.map(x => ({ key: x.key, value: x.value, updated_at: now }))),
       });
-      if (!r.ok) throw new Error('Write error ' + r.status);
+      if (!r.ok) throw await writeError(r);
       return;
     }
     const kv = localKV(); rows.forEach(x => { kv[x.key] = x.value; }); saveLocalKV(kv);
@@ -265,7 +265,7 @@ const Store = {
     if (this.backend === 'artifact') { await this.artCol.doc(key).delete(); return; }
     if (this.mode === 'cloud') {
       const r = await fetch(`${CONFIG.sbUrl}/rest/v1/hub_kv?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE', headers: this.h() });
-      if (!r.ok) throw new Error('Delete error ' + r.status);
+      if (!r.ok) throw await writeError(r);
       return;
     }
     const kv = localKV(); delete kv[key]; saveLocalKV(kv);
@@ -312,36 +312,61 @@ async function pull(opts = {}) {
   dataSig = sig;
   return changed;
 }
+/* A failed save is either temporary (no internet, server busy → kept and retried) or refused by the
+   database because this role isn't allowed to make that change (→ dropped, the screen is restored
+   from the server, and the person is told). A refused change is never shown as saved. */
+async function writeError(r) {
+  let msg = '';
+  try { const j = await r.json(); msg = j.message || j.error || ''; } catch (e) { /* not JSON */ }
+  const err = new Error(msg || 'Save failed (' + r.status + ')');
+  err.status = r.status;
+  err.refused = r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status);
+  return err;
+}
+let refusedToastAt = 0;
+function saveFailed(e, keys, values) {
+  if (!e || !e.refused) { setSyncState(false); return; }   // temporary: retried on the next sync
+  keys.forEach((k, i) => { if (pending.get(k) === values[i]) pending.delete(k); });
+  lastFullSync = 0;                                         // next sync re-reads everything from the server
+  setSyncState(true);
+  if (Date.now() - refusedToastAt > 3000) {
+    refusedToastAt = Date.now();
+    const friendly = /only|cannot|your own|must|not your|not an active/i.test(e.message) ? e.message : "You don't have permission to make this change.";
+    toast('Not saved', { tone: 'red', body: friendly });
+  }
+  if (me) setTimeout(tick, 0);
+}
 function put(key, value) {
   DB.set(key, value);
   pending.set(key, value);
   return Store.set(key, value)
     .then(() => { if (pending.get(key) === value) pending.delete(key); setSyncState(true); })
-    .catch(() => setSyncState(false));
+    .catch(e => saveFailed(e, [key], [value]));
 }
 function putMany(rows) {
   rows.forEach(r => { DB.set(r.key, r.value); pending.set(r.key, r.value); });
   return Store.setMany(rows)
     .then(() => { rows.forEach(r => { if (pending.get(r.key) === r.value) pending.delete(r.key); }); setSyncState(true); })
-    .catch(() => setSyncState(false));
+    .catch(e => saveFailed(e, rows.map(r => r.key), rows.map(r => r.value)));
 }
 function remove(key) {
   DB.delete(key);
   pending.set(key, TOMB);
   return Store.del(key)
     .then(() => { if (pending.get(key) === TOMB) pending.delete(key); setSyncState(true); })
-    .catch(() => setSyncState(false));
+    .catch(e => saveFailed(e, [key], [TOMB]));
 }
+// retry unsaved changes one at a time, so one refused change can never block the others
 async function flushPending() {
-  if (!pending.size) return;
-  const writes = [], dels = [];
-  pending.forEach((v, k) => (v === TOMB ? dels : writes).push({ key: k, value: v }));
-  try {
-    if (writes.length) await Store.setMany(writes);
-    for (const d of dels) await Store.del(d.key);
-    writes.forEach(w => { if (pending.get(w.key) === w.value) pending.delete(w.key); });
-    dels.forEach(d => { if (pending.get(d.key) === TOMB) pending.delete(d.key); });
-  } catch (e) { /* retry next tick */ }
+  for (const [k, v] of [...pending.entries()]) {
+    try {
+      if (v === TOMB) await Store.del(k); else await Store.set(k, v);
+      if (pending.get(k) === v) pending.delete(k);
+    } catch (e) {
+      if (e && e.refused) saveFailed(e, [k], [v]);
+      else return;                                          // offline: try again on the next sync
+    }
+  }
 }
 function col(prefix) { const out = []; DB.forEach((v, k) => { if (k.startsWith(prefix) && v && typeof v === 'object') out.push(v); }); return out; }
 
@@ -574,33 +599,12 @@ function buildSeed() {
   ];
 }
 async function ensureSeed() {
-  if (!DB.has('meta:v3')) {
-    // first run with the real STYL team: clear any older demo store, then seed sample work assigned to real names.
-    // Team members that already exist (e.g. the first admin set up in SQL, with their Employee ID) are kept.
-    await Promise.all([...DB.keys()].filter(k => !k.startsWith('member:')).map(k => remove(k)));
-    await putMany(fullSeed().filter(r => !r.key.startsWith('member:') || !DB.has(r.key)));
-  }
+  // Production: never delete or replace data. A brand-new workspace just gets its version marker.
+  if (!DB.has("meta:v3")) await put("meta:v3", { ts: Date.now() });
   refreshTeam();
   if (me && USER[me.id]) me = USER[me.id];
 }
 const fullSeed = () => remapSeed([...buildSeed(), ...buildSeedV2(), { key: 'meta:v3', value: { ts: Date.now() } }]);
-async function resetDemoData() {
-  // keeps sign-in history, presence and any members admins added; everything else goes back to the samples
-  const keep = k => k.startsWith('hist:') || k.startsWith('presence:') || k.startsWith('member:');
-  const doomed = [...DB.keys()].filter(k => !keep(k));
-  await Promise.all(doomed.map(k => remove(k)));
-  await putMany(fullSeed().filter(r => !r.key.startsWith('member:') || !DB.has(r.key)));
-  refreshTeam();
-  logAct('reset the demo data', 'info');
-}
-function pruneOld() {
-  // keep the shared store lean: last 300 messages, 200 activity, 200 sign-in events
-  const trim = (prefix, keepN) => {
-    const keys = []; DB.forEach((v, k) => { if (k.startsWith(prefix)) keys.push([k, (v && v.ts) || 0]); });
-    keys.sort((a, b) => b[1] - a[1]).slice(keepN).forEach(([k]) => remove(k));
-  };
-  trim('msg:', 300); trim('act:', 200); trim('hist:', 200);
-}
 
 /* ================= THEME ================= */
 function applyTheme(mode) {
@@ -774,7 +778,7 @@ async function enterApp(fresh) {
   $('#app').classList.remove('hidden');
   let pulled = false;
   try { await pull(); pulled = true; } catch (e) { setSyncState(false); }
-  if (pulled) { await ensureSeed(); pruneOld(); }   // never seed on a failed read — it could overwrite real data
+  if (pulled) await ensureSeed();   // never seed on a failed read — it could overwrite real data
   if (!USER[me.id] || USER[me.id].active === false) {
     me = null;
     await AUTH.signOut();
@@ -1319,7 +1323,6 @@ function renderSettings() {
   }).catch(() => {});
   $('#setSound').classList.toggle('on', Prefs.get('sound', true));
   $('#setLink').textContent = location.origin;
-  $('#adminResetRow').classList.toggle('hidden', !can.reset());
   updateSyncUI();
 }
 
@@ -1703,7 +1706,6 @@ function bindEvents() {
     updateSyncUI(); renderAll(true);
     toast(Store.mode === 'cloud' ? 'Live sync connected' : 'Still in local mode', { tone: Store.mode === 'cloud' ? 'green' : 'orange' });
   });
-  $('#setReset').addEventListener('click', () => confirmBox('Reset demo data?', 'This replaces all clients, deals, tasks, messages and activity with the original sample data for the whole team. Sign-in history is kept.', 'Reset everything', async () => { await resetDemoData(); renderAll(true); toast('Demo data restored', { tone: 'green' }); }, true));
   $('#copyLink').addEventListener('click', () => { if (navigator.clipboard) navigator.clipboard.writeText(location.origin).then(() => toast('Link copied', { tone: 'green' }), () => toast(location.origin)); else toast(location.origin); });
   $('#setInstall').addEventListener('click', installApp);
   $('#installTopBtn').addEventListener('click', installApp);

@@ -298,7 +298,11 @@ const LEAVE_TYPES = [
 ];
 const LTYPE = Object.fromEntries(LEAVE_TYPES.map(t => [t.id, t]));
 const LSTATUS = { pending: { label: 'Pending', tone: 'orange' }, approved: { label: 'Approved', tone: 'green' }, rejected: { label: 'Rejected', tone: 'red' }, cancelled: { label: 'Cancelled', tone: 'muted' } };
-const Leaves = () => col('leave:');
+// Private leave details (reason, comments, decision note) are stored separately in leavep:<id>;
+// the database only lets the person themself and managers/admins read them.
+const withLeavePrivate = l => { const p = DB.get('leavep:' + l.id); if (!p) return l; const { id, user, ...priv } = p; return { ...l, ...priv }; };
+const getLeave = id => { const l = DB.get('leave:' + id); return l ? withLeavePrivate(l) : null; };
+const Leaves = () => col('leave:').map(withLeavePrivate);
 const fmtDays = n => (Number(n) % 1 ? Number(n).toFixed(1) : String(Number(n) || 0));
 const leaveDates = l => l.start === l.end ? `${fmtDate(l.start)}${l.half ? ' (half day)' : ''}` : `${fmtDate(l.start)} – ${fmtDate(l.end)}`;
 function workingDays(start, end, half) {
@@ -465,7 +469,7 @@ function openLeaveForm(prefill) {
 }
 
 function openLeave(id) {
-  const l = DB.get('leave:' + id); if (!l) return;
+  const l = getLeave(id); if (!l) return;
   const t = LTYPE[l.type] || LTYPE.casual, s = LSTATUS[l.status] || LSTATUS.pending;
   const detail = canSeeLeaveDetail(l), approver = can.approveLeave(l) && l.status === 'pending', mine = l.user === me.id;
   const canCancel = mine && (l.status === 'pending' || (l.status === 'approved' && l.start > today()));
@@ -841,7 +845,6 @@ const ACCESS_ROWS = [
   ['Sign-in / sign-out log', { admin: 'Everyone', manager: 'Own team', employee: '—' }],
   ['Post announcements', { admin: 'Yes', manager: 'Yes', employee: '—' }],
   ['Add / remove team members', { admin: 'Yes', manager: '—', employee: '—' }],
-  ['Reset demo data', { admin: 'Yes', manager: '—', employee: '—' }],
 ];
 function renderAccess() {
   $('#setAccessRole').innerHTML = `<span class="role-chip">${ROLE_LABEL[me.role]}</span>`;
@@ -852,7 +855,7 @@ function renderAccess() {
 ACTIONS.quickApprove = arg => {
   const [type, id] = String(arg).split(':');
   if (type === 'task') { const t = DB.get('task:' + id); if (t && can.approve(t)) saveTaskStatus(t, 'done', { approvedBy: me.id, approvedAt: Date.now() }); return; }
-  const l = DB.get('leave:' + id);
+  const l = getLeave(id);
   if (!l || !can.approveLeave(l)) return;
   calSync('leave', id, put('leave:' + id, { ...l, status: 'approved', decidedBy: me.id, decidedAt: Date.now(), updatedAt: Date.now(), updatedBy: me.id }));
   logAct(`approved ${firstName(l.user)}'s ${(LTYPE[l.type] || LTYPE.casual).label.toLowerCase()} (${leaveDates(l)})`, 'leave', { type: 'leave', id });
